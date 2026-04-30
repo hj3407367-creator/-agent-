@@ -1,0 +1,119 @@
+import os
+import json
+import pandas as pd
+from typing import List, Dict
+from autogen import AssistantAgent, UserProxyAgent, GroupChat, GroupChatManager
+
+# ===================== 1. 基础配置 =====================
+# LLM 配置（使用通义千问/DeepSeek/OpenAI都兼容，这里用通用配置）
+LLM_CONFIG = {
+    "config_list": [
+        {
+            "model": "deepseek-chat",  # 可替换为 qwen-turbo、gpt-3.5-turbo
+            "api_key": "你的API_KEY",   # 填写你的AI平台密钥
+            "base_url": "https://api.deepseek.com",
+            "temperature": 0.1,
+        }
+    ],
+    "timeout": 600,
+}
+
+# 系统全局配置
+SYSTEM_CONFIG = {
+    "platform": "亚马逊+TikTok",
+    "category": "3C数码配件",
+    "target_audience": "年轻学生/上班族",
+    "budget": "500元/日",
+}
+
+# ===================== 2. 定义多智能体 =====================
+# 1. 选品分析Agent：分析市场趋势、挖掘爆款
+product_agent = AssistantAgent(
+    name="选品分析专家",
+    system_message=f"""你是专业跨境电商选品分析师，负责：
+    1. 分析{S SYSTEM_CONFIG['platform']}平台{S SYSTEM_CONFIG['category']}品类趋势
+    2. 输出3个高潜力爆款商品+理由+定价建议
+    3. 输出竞争分析、利润空间、风险点
+    格式：JSON结构化输出""",
+    llm_config=LLM_CONFIG,
+)
+
+# 2. 文案生成Agent：多平台差异化文案
+copy_agent = AssistantAgent(
+    name="电商文案专家",
+    system_message=f"""你是专业电商文案策划，负责：
+    1. 为选品生成亚马逊标题、五点描述、TikTok短视频文案
+    2. 适配{S SYSTEM_CONFIG['target_audience']}用户偏好
+    3. 突出卖点、关键词、转化话术
+    格式：JSON结构化输出""",
+    llm_config=LLM_CONFIG,
+)
+
+# 3. 素材策划Agent：主图、详情页、短视频脚本
+material_agent = AssistantAgent(
+    name="视觉素材策划师",
+    system_message="""你是电商视觉专家，负责：
+    1. 输出商品主图设计方案、详情页结构
+    2. 输出3条TikTok短视频脚本（场景+台词+画面）
+    3. 输出素材风格、配色、拍摄建议
+    格式：JSON结构化输出""",
+    llm_config=LLM_CONFIG,
+)
+
+# 4. 投放优化Agent：广告策略、出价、人群定向
+ad_agent = AssistantAgent(
+    name="广告投放优化师",
+    system_message=f"""你是专业电商广告优化师，预算{S SYSTEM_CONFIG['budget']}，负责：
+    1. 制定平台广告投放策略
+    2. 输出人群定向、关键词、出价方案
+    3. 输出数据监控指标+优化规则
+    格式：JSON结构化输出""",
+    llm_config=LLM_CONFIG,
+)
+
+# 总控Agent：协调所有Agent执行任务
+manager_proxy = UserProxyAgent(
+    name="运营总控",
+    human_input_mode="NEVER",  # 全自动运行，无需人工干预
+    max_consecutive_auto_reply=10,
+    is_termination_msg=lambda x: x.get("content", "").rstrip().endswith("完成"),
+    code_execution_config=False,
+)
+
+# ===================== 3. 智能体群组协同 =====================
+# 创建群组聊天，让所有Agent自动协作
+group_chat = GroupChat(
+    agents=[product_agent, copy_agent, material_agent, ad_agent, manager_proxy],
+    messages=[],
+    max_round=12,  # 最大协作轮次
+)
+
+chat_manager = GroupChatManager(
+    groupchat=group_chat,
+    llm_config=LLM_CONFIG,
+)
+
+# ===================== 4. 执行运营自动化任务 =====================
+def run_operation_automation():
+    """启动多Agent协同运营自动化系统"""
+    print("=" * 60)
+    print("🚀 多Agent协同运营自动化系统 启动成功")
+    print(f"平台：{SYSTEM_CONFIG['platform']} | 品类：{SYSTEM_CONFIG['category']}")
+    print("=" * 60)
+    
+    # 任务指令（全自动执行）
+    task_prompt = f"""
+    执行完整电商运营自动化流程，按顺序完成：
+    1. 选品分析 → 2. 文案生成 → 3. 素材策划 → 4. 广告投放优化
+    所有结果必须结构化输出，最后输出【完整运营方案总结】，结束标注：完成
+    """
+    
+    # 启动多Agent协作
+    chat_manager.initiate_chat(
+        manager_proxy,
+        message=task_prompt,
+    )
+
+# ===================== 5. 运行系统 =====================
+if __name__ == "__main__":
+    run_operation_automation()
